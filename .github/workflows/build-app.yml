@@ -1,0 +1,59 @@
+name: Build White-Label App
+
+on:
+  repository_dispatch:
+    types: [build-app-trigger]
+
+jobs:
+  build_android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      # --- সমাধান: নোড এবং pnpm সেটআপের জন্য নিচের দুটি ধাপ ব্যবহার করুন ---
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: 8
+      # -----------------------------------------------------------------
+
+      - name: Setup Java and Android SDK
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply customization
+        run: echo "Applying customization for ${{ github.event.client_payload.config.appName }}"
+        # In a real scenario, a script would run here:
+        # run: node scripts/configure-app.js '${{ github.event.client_payload.config }}'
+
+      - name: Build Android App
+        working-directory: ./apps/mobile/android
+        run: ./gradlew bundleRelease
+
+      - name: Upload Android App Bundle
+        uses: actions/upload-artifact@v3
+        with:
+          name: android-release-aab
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+
+  # iOS build would be a separate job running on 'macos-latest'
+  # build_ios:
+  #   runs-on: macos-latest
+  #   steps:
+  #     - name: Checkout code
+  #       uses: actions/checkout@v3
+  #     - name: Setup Node.js and pnpm
+  #       # ... similar correct setup ...
+  #     - name: Build iOS App
+  #       run: echo "Building iOS app..."

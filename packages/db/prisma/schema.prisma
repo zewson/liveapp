@@ -1,0 +1,333 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// Enums
+enum ConnectionType { DHCP, STATIC, PPPoE }
+enum TicketStatus { OPEN, IN_PROGRESS, RESOLVED, CLOSED }
+enum TicketPriority { LOW, MEDIUM, HIGH }
+enum InfrastructureType { FTTH, FTTC }
+
+// Models
+model Tenant {
+  id                    String             @id @default(cuid())
+  name                  String             @unique
+  subdomain             String             @unique
+  defaultInfrastructure InfrastructureType @default(FTTH)
+  users                 User[]
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  @@map("tenants")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  tenantId    String?
+  resellerId  String?
+  users       User[]
+  permissions RolePermission[]
+  @@map("roles")
+}
+
+model Permission {
+  id    String           @id @default(cuid())
+  name  String           @unique // e.g., "customer:read"
+  roles RolePermission[]
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  role         Role       @relation(fields: [roleId], references: [id])
+  roleId       String
+  permission   Permission @relation(fields: [permissionId], references: [id])
+  permissionId String
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id        String @id @default(cuid())
+  email     String @unique
+  password  String
+  name      String?
+  role      Role   @relation(fields: [roleId], references: [id])
+  roleId    String
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  tenantId  String
+  reseller   Reseller? @relation(fields: [resellerId], references: [id])
+  resellerId String?
+  customer        Customer?
+  createdTickets  Ticket[]      @relation("CreatedTickets")
+  assignedTickets Ticket[]      @relation("AssignedTickets")
+  ticketReplies   TicketReply[]
+  notifications   Notification[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("users")
+}
+
+// ... (এখান থেকে বাকি সকল মডেল যেমন Reseller, Customer, Package, Payment ইত্যাদি যুক্ত করুন, যা আগের উত্তরে দেওয়া হয়েছিল) ...
+
+
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// =================================
+// ENUMS
+// =================================
+
+enum ConnectionType {
+  DHCP
+  STATIC
+  PPPoE
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum InfrastructureType {
+  FTTH
+  FTTC
+}
+
+// =================================
+// MODELS
+// =================================
+
+model Tenant {
+  id                    String             @id @default(cuid())
+  name                  String             @unique
+  subdomain             String             @unique
+  defaultInfrastructure InfrastructureType @default(FTTH)
+  
+  users     User[]
+  
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  @@map("tenants")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   // e.g., "SUPER_ADMIN", "ADMIN", "RESELLER_ADMIN", "RESELLER_STAFF"
+  description String?
+  
+  // Scoping: null for global roles, or scoped to a tenant/reseller
+  tenantId    String? 
+  resellerId  String?
+
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id    String           @id @default(cuid())
+  name  String           @unique // e.g., "customer:read", "customer:write"
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  
+  role         Role       @relation(fields: [roleId], references: [id])
+  roleId       String
+  
+  permission   Permission @relation(fields: [permissionId], references: [id])
+  permissionId String
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id        String @id @default(cuid())
+  email     String @unique
+  password  String
+  name      String?
+  
+  role      Role   @relation(fields: [roleId], references: [id])
+  roleId    String
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  tenantId  String
+
+  reseller   Reseller? @relation(fields: [resellerId], references: [id])
+  resellerId String?
+
+  customer        Customer?
+  createdTickets  Ticket[]      @relation("CreatedTickets")
+  assignedTickets Ticket[]      @relation("AssignedTickets")
+  ticketReplies   TicketReply[]
+  notifications   Notification[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Reseller {
+  id             String    @id @default(cuid())
+  name           String
+  phone          String?
+  email          String?   @unique
+  address        String?   @db.Text
+  commissionRate Decimal   @default(0.0)
+  balance        Decimal   @default(0.0)
+  
+  tenantId       String    // Each reseller belongs to an ISP (Tenant)
+  users          User[]
+  customers      Customer[]
+  
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@map("resellers")
+}
+
+model Customer {
+  id                    String         @id @default(cuid())
+  name                  String
+  phone                 String?
+  email                 String?        @unique
+  address               String?        @db.Text
+  nid                   String?
+  infrastructureType    InfrastructureType @default(FTTH)
+  connection_start_date DateTime?
+  is_active             Boolean        @default(true)
+  
+  username              String?        @unique
+  
+  user                  User?          @relation(fields: [userId], references: [id])
+  userId                String?        @unique
+  
+  package               Package?       @relation(fields: [packageId], references: [id])
+  packageId             String?
+  
+  reseller              Reseller?      @relation(fields: [resellerId], references: [id])
+  resellerId            String?
+
+  payments              Payment[]
+  tickets               Ticket[]
+  
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@map("customers")
+}
+
+model Package {
+  id          String     @id @default(cuid())
+  name        String
+  speed_mbps  Int        @default(10)
+  price       Decimal    @default(0.0)
+  
+  customers   Customer[]
+  
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("packages")
+}
+
+model Payment {
+  id             String    @id @default(cuid())
+  bill_amount    Decimal   @default(0.0)
+  amount_paid    Decimal   @default(0.0)
+  billing_month  String
+  payment_method String
+  paid           Boolean   @default(false)
+  note           String?   @db.Text
+  transaction_id String?
+  payment_date   DateTime?
+  
+  customer       Customer  @relation(fields: [customerId], references: [id])
+  customerId     String
+  
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@map("payments")
+}
+
+model Ticket {
+  id          String         @id @default(cuid())
+  title       String
+  description String         @db.Text
+  status      TicketStatus   @default(OPEN)
+  priority    TicketPriority @default(MEDIUM)
+  
+  customer    Customer       @relation(fields: [customerId], references: [id])
+  customerId  String
+  
+  assignedTo  User?          @relation("AssignedTickets", fields: [assignedToId], references: [id])
+  assignedToId String?
+  
+  createdBy   User           @relation("CreatedTickets", fields: [createdById], references: [id])
+  createdById String
+  
+  replies     TicketReply[]
+  
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@map("tickets")
+}
+
+model TicketReply {
+  id      String   @id @default(cuid())
+  message String   @db.Text
+  
+  ticket    Ticket   @relation(fields: [ticketId], references: [id])
+  ticketId  String
+  
+  author    User     @relation(fields: [authorId], references: [id])
+  authorId  String
+  
+  createdAt DateTime @default(now())
+
+  @@map("ticket_replies")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  message   String
+  isRead    Boolean  @default(false)
+  
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
